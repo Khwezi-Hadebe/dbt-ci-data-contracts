@@ -1,0 +1,71 @@
+version: 2
+
+models:
+  - name: int_sadc_observations
+    description: >
+      Staged observations limited to SADC members and catalogue indicators, with missing
+      values dropped, and the indicator's better_direction attached for ranking.
+    columns:
+      - name: country_iso3
+        data_tests: [not_null]
+      - name: indicator_code
+        data_tests: [not_null]
+      - name: observation_year
+        data_tests: [not_null]
+      - name: observed_value
+        data_tests: [not_null]
+      - name: better_direction
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [country_iso3, indicator_code, observation_year]
+
+  - name: int_sadc_ranked_by_year
+    description: >
+      Each country's SADC rank for an indicator and year (1 is best), with that year's SADC
+      median, minimum, maximum and the number of countries that reported.
+    columns:
+      - name: country_iso3
+      - name: indicator_code
+      - name: observation_year
+      - name: observed_value
+      - name: better_direction
+      - name: sadc_rank
+        description: Null when the indicator has no better direction (population, inflation).
+      - name: countries_reporting
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 1
+                max_value: 16
+      - name: sadc_median
+      - name: sadc_min
+      - name: sadc_max
+
+unit_tests:
+  - name: ranks_respect_the_better_direction
+    description: >
+      Lower is better for unemployment, higher is better for electricity access, and
+      population is not ranked. Ties share a rank. The median is the middle value.
+    model: int_sadc_ranked_by_year
+    given:
+      - input: ref('int_sadc_observations')
+        rows:
+          - { country_iso3: ZAF, indicator_code: UNEMP, observation_year: 2024, observed_value: 33.2, better_direction: lower }
+          - { country_iso3: BWA, indicator_code: UNEMP, observation_year: 2024, observed_value: 23.8, better_direction: lower }
+          - { country_iso3: MUS, indicator_code: UNEMP, observation_year: 2024, observed_value: 6.1, better_direction: lower }
+          - { country_iso3: ZAF, indicator_code: ELEC, observation_year: 2024, observed_value: 87.0, better_direction: higher }
+          - { country_iso3: MWI, indicator_code: ELEC, observation_year: 2024, observed_value: 14.0, better_direction: higher }
+          - { country_iso3: SYC, indicator_code: ELEC, observation_year: 2024, observed_value: 100.0, better_direction: higher }
+          - { country_iso3: MUS, indicator_code: ELEC, observation_year: 2024, observed_value: 100.0, better_direction: higher }
+          - { country_iso3: ZAF, indicator_code: POP, observation_year: 2024, observed_value: 64000000, better_direction: none }
+    expect:
+      rows:
+        - { country_iso3: ZAF, indicator_code: UNEMP, sadc_rank: 3, countries_reporting: 3, sadc_median: 23.8 }
+        - { country_iso3: BWA, indicator_code: UNEMP, sadc_rank: 2, countries_reporting: 3, sadc_median: 23.8 }
+        - { country_iso3: MUS, indicator_code: UNEMP, sadc_rank: 1, countries_reporting: 3, sadc_median: 23.8 }
+        - { country_iso3: ZAF, indicator_code: ELEC, sadc_rank: 3, countries_reporting: 4, sadc_median: 93.5 }
+        - { country_iso3: MWI, indicator_code: ELEC, sadc_rank: 4, countries_reporting: 4, sadc_median: 93.5 }
+        - { country_iso3: SYC, indicator_code: ELEC, sadc_rank: 1, countries_reporting: 4, sadc_median: 93.5 }
+        - { country_iso3: MUS, indicator_code: ELEC, sadc_rank: 1, countries_reporting: 4, sadc_median: 93.5 }
+        - { country_iso3: ZAF, indicator_code: POP, sadc_rank: null, countries_reporting: 1, sadc_median: 64000000 }

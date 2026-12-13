@@ -1,0 +1,219 @@
+version: 2
+
+# Every mart has an enforced contract. dbt checks column names and types before it
+# builds the table and fails the run if the SQL no longer matches, and Postgres
+# enforces the constraints (not null, primary key, foreign key, check) on every insert.
+
+models:
+  - name: dim_country
+    description: One row per SADC member state, with World Bank region and income group.
+    config:
+      contract: { enforced: true }
+    columns:
+      - name: country_iso3
+        description: ISO 3166-1 alpha-3 code, the key used across the marts.
+        data_type: text
+        constraints:
+          - type: primary_key
+          - type: check
+            expression: "country_iso3 ~ '^[A-Z]{3}$'"
+      - name: country_iso2
+        data_type: text
+        constraints: [{ type: not_null }]
+      - name: country_name
+        description: Short display name, for example "DR Congo".
+        data_type: text
+        constraints: [{ type: not_null }]
+      - name: country_name_official
+        description: The World Bank's name, for example "Congo, Dem. Rep.".
+        data_type: text
+      - name: region
+        data_type: text
+      - name: income_level
+        description: World Bank income group for the current fiscal year.
+        data_type: text
+        constraints: [{ type: not_null }]
+      - name: is_sacu_member
+        description: True for Southern African Customs Union members.
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: is_south_africa
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: capital_city
+        data_type: text
+      - name: latitude
+        data_type: numeric(9, 5)
+      - name: longitude
+        data_type: numeric(9, 5)
+    data_tests:
+      - row_count_equals:
+          arguments:
+            expected: 16
+
+  - name: dim_indicator
+    description: One row per tracked indicator, combining the catalogue seed with World Bank metadata.
+    config:
+      contract: { enforced: true }
+    columns:
+      - name: indicator_code
+        data_type: text
+        constraints: [{ type: primary_key }]
+      - name: short_name
+        data_type: text
+        constraints: [{ type: not_null }, { type: unique }]
+      - name: indicator_name
+        description: Full World Bank indicator name.
+        data_type: text
+        constraints: [{ type: not_null }]
+      - name: theme
+        data_type: text
+        constraints: [{ type: not_null }]
+      - name: unit
+        data_type: text
+        constraints:
+          - type: not_null
+          - type: check
+            expression: "unit in ('percent_share', 'percent_change', 'usd', 'index', 'years', 'people')"
+      - name: better_direction
+        data_type: text
+        constraints:
+          - type: not_null
+          - type: check
+            expression: "better_direction in ('higher', 'lower', 'none')"
+      - name: definition
+        data_type: text
+      - name: source_organization
+        data_type: text
+
+  - name: fct_indicator_annual
+    description: >
+      One row per SADC country, indicator and year with a reported value. Years with no
+      value are absent rather than null. The previous_* columns refer to the previous
+      reported year, which is not always the calendar year before.
+    config:
+      contract: { enforced: true }
+    constraints:
+      - type: primary_key
+        columns: [country_iso3, indicator_code, observation_year]
+      - type: foreign_key
+        columns: [country_iso3]
+        to: ref('dim_country')
+        to_columns: [country_iso3]
+      - type: foreign_key
+        columns: [indicator_code]
+        to: ref('dim_indicator')
+        to_columns: [indicator_code]
+      - type: check
+        expression: "previous_year is null or previous_year < observation_year"
+    columns:
+      - name: country_iso3
+        data_type: text
+        constraints: [{ type: not_null }]
+      - name: indicator_code
+        data_type: text
+        constraints: [{ type: not_null }]
+      - name: observation_year
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: check
+            expression: "observation_year between 1960 and 2100"
+      - name: observed_value
+        description: The value in the indicator's own unit (see dim_indicator.unit).
+        data_type: numeric(18, 4)
+        constraints: [{ type: not_null }]
+      - name: previous_year
+        data_type: integer
+      - name: previous_value
+        data_type: numeric(18, 4)
+      - name: change_from_previous
+        description: observed_value minus previous_value, in the indicator's unit.
+        data_type: numeric(18, 4)
+
+  - name: sa_vs_sadc_scorecard
+    description: >
+      One row per indicator: South Africa's latest reported value against the SADC median,
+      range and rank in the same year, and South Africa's change over the previous ten years.
+    config:
+      contract: { enforced: true }
+    constraints:
+      - type: check
+        expression: "sa_rank is null or sa_rank between 1 and countries_reporting"
+    columns:
+      - name: indicator_code
+        data_type: text
+        constraints:
+          - type: primary_key
+          - type: foreign_key
+            to: ref('dim_indicator')
+            to_columns: [indicator_code]
+      - name: short_name
+        data_type: text
+        constraints: [{ type: not_null }]
+      - name: theme
+        data_type: text
+      - name: unit
+        data_type: text
+      - name: better_direction
+        data_type: text
+      - name: latest_year
+        description: Latest year with a South African value for this indicator.
+        data_type: integer
+        constraints: [{ type: not_null }]
+      - name: sa_value
+        data_type: numeric(18, 4)
+        constraints: [{ type: not_null }]
+      - name: sadc_median
+        description: Median across the SADC countries that reported in latest_year (South Africa included).
+        data_type: numeric(18, 4)
+      - name: sadc_min
+        data_type: numeric(18, 4)
+      - name: sadc_max
+        data_type: numeric(18, 4)
+      - name: countries_reporting
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: sa_rank
+        description: 1 is best in SADC that year. Null for indicators with no better direction.
+        data_type: bigint
+      - name: sa_gap_to_median
+        data_type: numeric(18, 4)
+      - name: sa_position
+        data_type: text
+        constraints:
+          - type: not_null
+          - type: check
+            expression: "sa_position in ('better than median', 'worse than median', 'at median', 'not ranked')"
+      - name: sa_value_10_years_earlier
+        description: South Africa's value ten years before latest_year, null if not reported then.
+        data_type: numeric(18, 4)
+      - name: sa_change_over_10_years
+        data_type: numeric(18, 4)
+
+unit_tests:
+  - name: scorecard_uses_south_africas_latest_year_and_ten_year_change
+    description: >
+      South Africa's latest year can differ from other countries' (2023 here even though
+      Botswana has 2024). The ten year change compares with 2013, and the position is
+      worse than median because lower unemployment is better.
+    model: sa_vs_sadc_scorecard
+    given:
+      - input: ref('int_sadc_ranked_by_year')
+        rows:
+          - { country_iso3: ZAF, indicator_code: UNEMP, observation_year: 2013, observed_value: 24.7, better_direction: lower, sadc_rank: 2, countries_reporting: 2, sadc_median: 20.0 }
+          - { country_iso3: ZAF, indicator_code: UNEMP, observation_year: 2023, observed_value: 32.1, better_direction: lower, sadc_rank: 2, countries_reporting: 2, sadc_median: 27.7 }
+          - { country_iso3: BWA, indicator_code: UNEMP, observation_year: 2024, observed_value: 23.8, better_direction: lower, sadc_rank: 1, countries_reporting: 1, sadc_median: 23.8 }
+      - input: ref('dim_indicator')
+        rows:
+          - { indicator_code: UNEMP, short_name: Unemployment rate, theme: Labour, unit: percent_share, better_direction: lower }
+    expect:
+      rows:
+        - indicator_code: UNEMP
+          latest_year: 2023
+          sa_value: 32.1
+          sa_rank: 2
+          sa_gap_to_median: 4.4
+          sa_position: worse than median
+          sa_value_10_years_earlier: 24.7
+          sa_change_over_10_years: 7.4

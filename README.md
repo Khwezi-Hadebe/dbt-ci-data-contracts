@@ -14,7 +14,7 @@ Analysts in South Africa keep comparing the country with its neighbours on unemp
 |---|---|---|
 | 1 | Project skeleton, uv, dbt profile, Makefile | done |
 | 2 | World Bank download and load, staging models | done |
-| 3 | Marts with enforced contracts, tests, unit tests | planned |
+| 3 | Marts with enforced contracts, tests, unit tests | done |
 | 4 | GitHub Actions slim CI, docs site on GitHub Pages | planned |
 | 5 | Results, final README, next steps | planned |
 
@@ -45,6 +45,22 @@ The source is the [World Bank Indicators API](https://datahelpdesk.worldbank.org
 
 The raw tables keep every value as text, the way it arrived, with a `_loaded_at` timestamp. dbt does the typing in the staging layer, and `make freshness` warns if the raw data is older than 35 days.
 
+## Models and contracts
+
+| Layer | Models | Materialised as |
+|---|---|---|
+| Seeds | `sadc_member_states`, `indicator_catalogue` | tables in `<schema>_reference` |
+| Staging | `stg_worldbank__observations`, `__countries`, `__indicators` | views |
+| Intermediate | `int_sadc_observations`, `int_sadc_ranked_by_year` | views |
+| Marts | `dim_country`, `dim_indicator`, `fct_indicator_annual`, `sa_vs_sadc_scorecard` | tables with enforced contracts |
+
+Every mart has `contract: {enforced: true}`. That gives two layers of protection:
+
+1. Before building, dbt compares the SQL's column names and types with the YAML. If someone renames `observed_value` or changes a type, the build stops with a clear error instead of shipping a different table.
+2. dbt writes the constraints into the `create table` statement, so Postgres itself rejects bad rows: primary keys (including the composite key on the fact table), foreign keys from the fact and scorecard to the dimensions, not nulls, and check constraints such as `sa_rank between 1 and countries_reporting`.
+
+On top of that there are 44 data tests (generics, three small custom generic tests so the project needs no packages, and two singular tests) and two dbt unit tests that check the ranking and scorecard logic on hand-written rows.
+
 ## Database
 
 | Name | What it holds |
@@ -53,3 +69,5 @@ The raw tables keep every value as text, the way it arrived, with a `_loaded_at`
 | schema `raw` | World Bank tables as downloaded, loaded by `sadc-wdi load` |
 | schema `dev_reference` | dbt seeds: SADC members and the indicator catalogue |
 | schema `dev_staging` | Typed staging views |
+| schema `dev_intermediate` | Filtering and ranking views |
+| schema `dev_marts` | Contracted dimension, fact and scorecard tables |
