@@ -15,7 +15,7 @@ Analysts in South Africa keep comparing the country with its neighbours on unemp
 | 1 | Project skeleton, uv, dbt profile, Makefile | done |
 | 2 | World Bank download and load, staging models | done |
 | 3 | Marts with enforced contracts, tests, unit tests | done |
-| 4 | GitHub Actions slim CI, docs site on GitHub Pages | planned |
+| 4 | GitHub Actions slim CI, docs site on GitHub Pages | done |
 | 5 | Results, final README, next steps | planned |
 
 ## Tech stack
@@ -61,6 +61,20 @@ Every mart has `contract: {enforced: true}`. That gives two layers of protection
 
 On top of that there are 44 data tests (generics, three small custom generic tests so the project needs no packages, and two singular tests) and two dbt unit tests that check the ranking and scorecard logic on hand-written rows.
 
+## CI and docs
+
+- `.github/workflows/ci.yml` runs on every pull request: ruff, mypy, sqlfluff and pytest, then `scripts/ci_slim_build.sh`. The script fetches the production `manifest.json` from the published docs, fails on breaking changes to contracted models, and builds and tests only `state:modified+`.
+- `.github/workflows/docs.yml` runs on every push to main and weekly: a full production build, `dbt docs generate`, and a landing page (`make site`), published to GitHub Pages.
+
+Try the slim build locally:
+
+```bash
+make prod-state   # save today's manifest as the "production" baseline
+# edit a model, for example dbt/models/intermediate/int_sadc_ranked_by_year.sql
+make ci-slim      # builds and tests only that model and what depends on it
+make site         # build the Pages site into site/dist and open site/dist/index.html
+```
+
 ## Database
 
 | Name | What it holds |
@@ -71,3 +85,4 @@ On top of that there are 44 data tests (generics, three small custom generic tes
 | schema `dev_staging` | Typed staging views |
 | schema `dev_intermediate` | Filtering and ranking views |
 | schema `dev_marts` | Contracted dimension, fact and scorecard tables |
+| schemas `ci_*` | Created by `make ci-slim` |

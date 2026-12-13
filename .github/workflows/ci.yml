@@ -1,0 +1,97 @@
+# Pull request checks: Python and SQL lint, Python tests, and a slim dbt build of only
+# the models the pull request changed (plus everything downstream of them).
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PGHOST: localhost
+  PGPORT: 5432
+  PGUSER: postgres
+  PGPASSWORD: postgres # throwaway service container, not a real secret
+  PGDATABASE: dbt_ci_data_contracts
+  DBT_TARGET: ci
+  DBT_SCHEMA: ci
+  # The main branch publishes its manifest with the docs; slim CI compares against it.
+  DOCS_BASE_URL: ${{ vars.DOCS_BASE_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
+
+jobs:
+  lint-and-test:
+    name: Lint and Python tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dbt_ci_data_contracts
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --python 3.12
+      - name: Lint Python (ruff, mypy) and SQL (sqlfluff)
+        run: make lint
+      - name: Python tests
+        run: make test
+
+  dbt-slim-ci:
+    name: dbt slim build and tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dbt_ci_data_contracts
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --python 3.12
+
+      - name: Work out the data cache key (refreshes weekly)
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore World Bank data
+        id: data-cache
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: wdi-${{ hashFiles('dbt/seeds/*.csv') }}-${{ steps.week.outputs.week }}
+      - name: Download World Bank data
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        run: uv run sadc-wdi download
+      - name: Load raw data into Postgres
+        run: uv run sadc-wdi load
+
+      - name: Fetch the production manifest
+        run: |
+          mkdir -p prod-state
+          if curl -fsSL "$DOCS_BASE_URL/dbt-docs/manifest.json" -o prod-state/manifest.json; then
+            echo "Comparing against $DOCS_BASE_URL/dbt-docs/manifest.json"
+          else
+            rm -f prod-state/manifest.json
+            echo "::notice::No production manifest published yet, so this run builds everything."
+          fi
+      - name: Contract check, slim build and tests
+        run: scripts/ci_slim_build.sh prod-state

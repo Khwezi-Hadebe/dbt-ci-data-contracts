@@ -1,0 +1,73 @@
+# Main branch: full production build, then publish the dbt docs, the landing page and
+# the manifest that pull requests compare against, to GitHub Pages.
+# Also runs weekly so the World Bank data and the docs stay fresh.
+name: Build and publish docs
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1" # Mondays 06:00 South African time
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PGHOST: localhost
+  PGPORT: 5432
+  PGUSER: postgres
+  PGPASSWORD: postgres # throwaway service container, not a real secret
+  PGDATABASE: dbt_ci_data_contracts
+  DBT_TARGET: prod
+
+jobs:
+  build:
+    name: Full dbt build and docs
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dbt_ci_data_contracts
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --python 3.12
+      - name: Download and load World Bank data
+        run: |
+          uv run sadc-wdi download
+          uv run sadc-wdi load
+      - name: Source freshness
+        run: make freshness
+      - name: Build the site (dbt build, dbt docs generate, landing page)
+        run: make site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

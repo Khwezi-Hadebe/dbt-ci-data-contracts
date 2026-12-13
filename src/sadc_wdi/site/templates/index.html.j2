@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SADC indicators: dbt CI and data contracts</title>
+  <meta name="description" content="South Africa against its SADC neighbours on World Bank indicators, built with dbt on PostgreSQL, tested on every pull request.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>SADC indicators</a>
+      <nav class="nav" aria-label="Main">
+        <a href="#scorecard">Scorecard</a>
+        <a href="#contracts">Contracts</a>
+        <a href="#ci">How CI works</a>
+        <a class="button button-accent button-small" href="dbt-docs/index.html">dbt docs</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <div class="hero">
+      <span class="eyebrow">dbt Core on PostgreSQL</span>
+      <h1>South Africa against its SADC neighbours, rebuilt and tested on every change</h1>
+      <p>World Bank development indicators for the 16 SADC member states, modelled in dbt. The tables analysts use have enforced contracts, each pull request builds only the models it changed, and these docs are published from the main branch.</p>
+      <div class="hero-actions">
+        <a class="button button-accent" href="dbt-docs/index.html">Open the dbt docs</a>
+        <a class="button button-ghost" href="{{ repo_url }}">View the code</a>
+      </div>
+    </div>
+
+    <div class="kpis" aria-label="Project at a glance">
+      <div class="card"><div class="kpi-label">Models</div><div class="kpi-value">{{ project.model_count }}</div></div>
+      <div class="card"><div class="kpi-label">Contracted marts</div><div class="kpi-value">{{ project.contracted_models | length }}</div></div>
+      <div class="card"><div class="kpi-label">Data tests</div><div class="kpi-value">{{ project.data_test_count }}</div></div>
+      <div class="card"><div class="kpi-label">Unit tests</div><div class="kpi-value">{{ project.unit_test_count }}</div></div>
+      <div class="card">
+        <div class="kpi-label">Last build</div>
+        {% if build %}
+        <div class="kpi-value"><span class="status-dot{{ '' if build.succeeded else ' failed' }}" aria-hidden="true"></span>{{ build.passed }}</div>
+        <div class="kpi-label">{{ 'passed' if build.succeeded else build.failed ~ ' failed' }}, {{ build.finished_at[:10] }}</div>
+        {% else %}
+        <div class="kpi-value">n/a</div>
+        <div class="kpi-label">No build results found</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <section id="scorecard" aria-labelledby="scorecard-title">
+      <div class="section-head">
+        <div>
+          <h2 id="scorecard-title">South Africa vs the SADC median</h2>
+          {% if cards %}
+          <p>South Africa's latest reported year for each indicator, compared with the other member states that reported in that year. South Africa is better than the median on {{ better_count }} of {{ ranked_count }} ranked indicators.</p>
+          {% endif %}
+        </div>
+        <div class="legend" aria-hidden="true"><span class="legend-sa">South Africa</span><span class="legend-median">SADC median</span></div>
+      </div>
+
+      {% if build and not build.succeeded %}
+      <div class="notice error" role="alert">The last build had {{ build.failed }} failures, so these numbers may be out of date. Check the CI run before relying on them.</div>
+      {% endif %}
+
+      {% if cards %}
+      <div class="scorecard-grid">
+        {% for card in cards %}
+        <article class="card indicator-card">
+          <div class="indicator-top"><span>{{ card.theme }}</span><span>{{ card.latest_year }}</span></div>
+          <h3>{{ card.short_name }}</h3>
+          <div class="indicator-value">
+            <span class="value">{{ card.sa_value }}</span>
+            <span class="chip {{ card.tone }}">{{ card.position | capitalize }}</span>
+          </div>
+          <div class="range" role="img" aria-label="South Africa {{ card.sa_value }}, SADC median {{ card.sadc_median }}, range {{ card.sadc_min }} to {{ card.sadc_max }}">
+            <span class="range-median" style="left: {{ card.median_marker_pct }}%"></span>
+            <span class="range-sa" style="left: {{ card.sa_marker_pct }}%"></span>
+          </div>
+          <div class="range-labels"><span>{{ card.sadc_min }}</span><span>{{ card.sadc_max }}</span></div>
+          <dl class="indicator-meta">
+            <dt>SADC median</dt><dd>{{ card.sadc_median }}</dd>
+            <dt>Position</dt><dd>{{ card.rank_text }}</dd>
+            <dt>10 year change</dt><dd>{{ card.change_10y }}</dd>
+            <dt>Reading</dt><dd>{{ card.direction_hint }}</dd>
+          </dl>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="notice">No scorecard rows yet. Run <code>make all</code> to load the data and build the marts, then build the site again.</div>
+      {% endif %}
+    </section>
+
+    <section id="contracts" aria-labelledby="contracts-title">
+      <div class="section-head">
+        <div>
+          <h2 id="contracts-title">Enforced contracts</h2>
+          <p>dbt checks each model's column names and types before building it, and Postgres enforces the constraints on every row. A pull request that breaks a contract fails CI.</p>
+        </div>
+      </div>
+      {% if project.contracted_models %}
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th scope="col">Model</th><th scope="col">What it holds</th><th scope="col">Columns</th><th scope="col">Constraints</th></tr></thead>
+          <tbody>
+            {% for model in project.contracted_models %}
+            <tr>
+              <td><code>{{ model.name }}</code></td>
+              <td>{{ model.description }}</td>
+              <td>{{ model.column_count }}</td>
+              <td><div class="chips">{% for kind, count in model.constraint_counts.items() %}<span class="chip neutral">{{ count }} {{ kind | replace('_', ' ') }}</span>{% endfor %}</div></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="notice">No models have an enforced contract yet.</div>
+      {% endif %}
+    </section>
+
+    <section id="ci" aria-labelledby="ci-title">
+      <div class="section-head"><div><h2 id="ci-title">What happens on a pull request</h2></div></div>
+      <div class="steps">
+        <div class="card step"><h3>Contract check</h3><p>dbt compares the pull request with the production manifest. Removing a column, changing a type or dropping a constraint on a contracted model fails the run.</p></div>
+        <div class="card step"><h3>Slim build</h3><p>Only the changed models and everything downstream are built and tested, against a fresh Postgres service with real World Bank data.</p></div>
+        <div class="card step"><h3>Publish</h3><p>On merge, the main branch builds everything, regenerates these docs and publishes the manifest the next pull request compares against.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      Data: World Bank World Development Indicators (CC BY 4.0). Built with dbt {{ project.dbt_version }} by Ziyanda Hadebe.
+    </div>
+  </footer>
+</body>
+</html>
