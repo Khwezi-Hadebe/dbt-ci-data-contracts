@@ -1,0 +1,74 @@
+version: 2
+
+models:
+  - name: stg_worldbank__observations
+    description: Typed World Bank observations. `observed_value` is null when the API had no value.
+    columns:
+      - name: country_iso3
+        description: ISO 3166-1 alpha-3 country code.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_worldbank__countries')
+                field: country_iso3
+      - name: indicator_code
+        description: World Bank indicator code, for example SL.UEM.TOTL.ZS.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_worldbank__indicators')
+                field: indicator_code
+      - name: observation_year
+        data_tests:
+          - not_null
+          - value_between:
+              arguments:
+                min_value: 1960
+                max_value: 2100
+      - name: observed_value
+        description: The value as published, in the indicator's own unit.
+      - name: observation_status
+        description: World Bank observation status flag, usually empty.
+      - name: loaded_at
+        description: When the row was loaded into the raw schema.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [country_iso3, indicator_code, observation_year]
+
+  - name: stg_worldbank__countries
+    description: World Bank country metadata, one row per country.
+    columns:
+      - name: country_iso3
+        data_tests: [not_null, unique]
+      - name: country_iso2
+        data_tests: [not_null, unique]
+      - name: country_name_official
+        description: Country name as the World Bank writes it.
+      - name: region
+      - name: income_level
+        description: World Bank income group for the current fiscal year.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - Low income
+                  - Lower middle income
+                  - Upper middle income
+                  - High income
+      - name: lending_type
+      - name: capital_city
+      - name: latitude
+      - name: longitude
+
+  - name: stg_worldbank__indicators
+    description: Indicator names and definitions from the World Bank.
+    columns:
+      - name: indicator_code
+        data_tests: [not_null, unique]
+      - name: indicator_name
+        data_tests: [not_null]
+      - name: definition
+      - name: source_organization

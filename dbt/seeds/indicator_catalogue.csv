@@ -1,0 +1,13 @@
+indicator_code,short_name,theme,unit,better_direction
+SL.UEM.TOTL.ZS,Unemployment rate,Labour,percent_share,lower
+SL.UEM.1524.ZS,Youth unemployment rate (15 to 24),Labour,percent_share,lower
+NY.GDP.PCAP.KD,GDP per capita (constant 2015 USD),Economy,usd,higher
+NY.GDP.MKTP.KD.ZG,Real GDP growth,Economy,percent_change,higher
+FP.CPI.TOTL.ZG,Consumer price inflation,Economy,percent_change,none
+EG.ELC.ACCS.ZS,Access to electricity,Infrastructure,percent_share,higher
+IT.NET.USER.ZS,Internet users,Infrastructure,percent_share,higher
+SI.POV.GINI,Gini index,Inequality,index,lower
+SI.POV.DDAY,Extreme poverty headcount,Inequality,percent_share,lower
+SP.DYN.LE00.IN,Life expectancy at birth,Health,years,higher
+SP.POP.TOTL,Population,Demography,people,none
+SP.URB.TOTL.IN.ZS,Urban population share,Demography,percent_share,none

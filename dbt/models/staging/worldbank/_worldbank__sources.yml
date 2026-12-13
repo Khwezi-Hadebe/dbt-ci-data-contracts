@@ -1,0 +1,39 @@
+version: 2
+
+sources:
+  - name: worldbank
+    description: >
+      World Bank World Development Indicators, downloaded from the public Indicators API
+      (api.worldbank.org/v2) by `sadc-wdi download` and loaded as text by `sadc-wdi load`.
+    schema: raw
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: { count: 35, period: day }
+        error_after: { count: 95, period: day }
+    tables:
+      - name: wdi_observations
+        description: One row per country, indicator and year. Values are text, empty when missing.
+        columns:
+          - name: country_iso3
+            data_tests: [not_null]
+          - name: indicator_code
+            data_tests: [not_null]
+          - name: year
+            data_tests: [not_null]
+        data_tests:
+          - unique_combination_of_columns:
+              arguments:
+                combination_of_columns: [country_iso3, indicator_code, year]
+
+      - name: wdi_countries
+        description: Country metadata (region, income group, capital) for the SADC member states.
+        columns:
+          - name: iso3
+            data_tests: [not_null, unique]
+
+      - name: wdi_indicators
+        description: Indicator names, definitions and source organisations.
+        columns:
+          - name: indicator_code
+            data_tests: [not_null, unique]

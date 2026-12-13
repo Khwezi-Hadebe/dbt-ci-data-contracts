@@ -1,0 +1,3 @@
+# Generic tests are Jinja macros, not SQL statements; sqlfluff cannot lint them as files.
+dbt/tests/generic/
+dbt/target/

@@ -1,0 +1,33 @@
+[sqlfluff]
+dialect = postgres
+# The jinja templater with dbt builtins lints models without a database connection,
+# so it runs the same way locally and in CI.
+templater = jinja
+max_line_length = 100
+# column_order fights logical column grouping in staging models
+exclude_rules = structure.using, structure.column_order
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = dbt/tests/generic,dbt/macros
+
+[sqlfluff:indentation]
+tab_space_size = 4
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.literals]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.types]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:aliasing.table]
+aliasing = explicit
+
+[sqlfluff:rules:aliasing.column]
+aliasing = explicit

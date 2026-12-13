@@ -1,0 +1,56 @@
+version: 2
+
+seeds:
+  - name: sadc_member_states
+    description: >
+      The 16 member states of the Southern African Development Community, with a flag for
+      the Southern African Customs Union (SACU). Also tells the loader which countries to download.
+    config:
+      column_types:
+        country_iso3: varchar(3)
+        country_name: text
+        is_sacu_member: boolean
+    columns:
+      - name: country_iso3
+        data_tests: [not_null, unique]
+      - name: country_name
+        description: Short display name used in reports.
+        data_tests: [not_null, unique]
+      - name: is_sacu_member
+        data_tests: [not_null]
+
+  - name: indicator_catalogue
+    description: >
+      The indicators this project tracks, with a short name, theme, unit and which direction
+      counts as better. Also tells the loader which indicators to download.
+    config:
+      column_types:
+        indicator_code: text
+        short_name: text
+        theme: text
+        unit: text
+        better_direction: text
+    columns:
+      - name: indicator_code
+        data_tests: [not_null, unique]
+      - name: short_name
+        data_tests: [not_null, unique]
+      - name: theme
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Labour, Economy, Infrastructure, Inequality, Health, Demography]
+      - name: unit
+        description: >
+          percent_share is bounded 0 to 100; percent_change is an annual rate that can be
+          negative or very large (for example hyperinflation).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [percent_share, percent_change, usd, index, years, people]
+      - name: better_direction
+        description: higher, lower, or none when a ranking would not be meaningful.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [higher, lower, none]

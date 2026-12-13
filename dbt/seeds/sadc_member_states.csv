@@ -1,0 +1,17 @@
+country_iso3,country_name,is_sacu_member
+AGO,Angola,false
+BWA,Botswana,true
+COM,Comoros,false
+COD,DR Congo,false
+SWZ,Eswatini,true
+LSO,Lesotho,true
+MDG,Madagascar,false
+MWI,Malawi,false
+MUS,Mauritius,false
+MOZ,Mozambique,false
+NAM,Namibia,true
+SYC,Seychelles,false
+ZAF,South Africa,true
+TZA,Tanzania,false
+ZMB,Zambia,false
+ZWE,Zimbabwe,false
