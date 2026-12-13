@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and local config
+.env
+
+# Downloaded data (never committed; recreate with `make download`)
+data/raw/
+
+# dbt build output
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+logs/
+prod-state/
+
+# Generated site (built in CI and published to GitHub Pages)
+site/dist/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
